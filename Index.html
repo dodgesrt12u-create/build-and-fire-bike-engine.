@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<!-- Designed, sketched, and built by me for the Hack Club Explorables Challenge. Used AI to help debug JavaScript and canvas drawing. -->
+<html>
+
+
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Build & Fire: Bike Engine</title>
+  <style>
+    body { margin: 0; padding: 14px; background: #0f172a; color: #f8fafc; font-family: Arial, sans-serif; text-align: center; }
+    h1 { font-size: 20px; color: #38bdf8; margin: 4px 0; }
+    h2 { font-size: 17px; color: #facc15; margin: 14px 0 4px; }
+    p { font-size: 14px; color: #cbd5e1; margin: 6px auto; max-width: 350px; }
+    canvas { background: #1e293b; border: 2px solid #475569; border-radius: 10px; width: 100%; max-width: 340px; }
+    .box { background: #1e293b; border-left: 4px solid #38bdf8; padding: 10px; border-radius: 6px; margin: 10px auto; max-width: 340px; font-size: 14px; text-align: left; }
+    .row { display: flex; gap: 6px; max-width: 340px; margin: 6px auto; }
+    button.pbtn { flex: 1; background: #2563eb; color: #fff; border: none; padding: 10px 4px; border-radius: 6px; font-weight: bold; }
+    button.pbtn:disabled { background: #334155; color: #64748b; }
+    .panel { background: #1e293b; padding: 12px; border-radius: 10px; max-width: 340px; margin: 10px auto; text-align: left; }
+    .hide { display: none; }
+    input[type="range"] { width: 100%; }
+    .bar { height: 16px; border-radius: 8px; margin: 4px 0 10px; }
+    .qbtn { display: block; width: 100%; text-align: left; background: #334155; color: #fff; border: 1px solid #475569; padding: 8px; margin-top: 6px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Build & Fire: Inside a Bike Engine</h1>
+  <p>Tap the parts in order to build the engine from bottom to top.</p>
+  <canvas id="c" width="360" height="360"></canvas>
+  <div class="box" id="msg">Tap <b>Crank</b> first to place the crankshaft.</div>
+  <div class="row">
+    <button class="pbtn" id="b-crank" onclick="add('crank')">Crank</button>
+    <button class="pbtn" id="b-plug" onclick="add('plug')">Plug</button>
+    <button class="pbtn" id="b-piston" onclick="add('piston')">Piston</button>
+  </div>
+  <div class="row">
+    <button class="pbtn" id="b-intake" onclick="add('intake')">Intake</button>
+    <button class="pbtn" id="b-exhaust" onclick="add('exhaust')">Exhaust</button>
+  </div>
+  <div class="panel hide" id="p2">
+    <h2>Part 2: Start Engine & CC Math</h2>
+    <p>RPM: <b><span id="rpmT">600</span></b> (<span id="stT">Intake</span>)</p>
+    <input type="range" id="rpmS" min="0" max="3000" step="100" value="600">
+    <p>Bore (Width): <b><span id="bT">70</span> mm</b></p>
+    <input type="range" id="bS" min="50" max="90" value="70" oninput="ccMath()">
+    <p>Stroke (Height): <b><span id="sT">70</span> mm</b></p>
+    <input type="range" id="sS" min="50" max="90" value="70" oninput="ccMath()">
+    <p>Engine Size: <b style="color:#38bdf8;"><span id="ccT">269</span> cc</b></p>
+    <div class="bar" id="bar1" style="width:54%;background:#22c55e;"></div>
+    <p>350cc Classic Bike:</p>
+    <div class="bar" style="width:70%;background:#f59e0b;"></div>
+    <div class="box" id="verd">Goal: Adjust Bore & Stroke to hit <b>350 cc</b>!</div>
+  </div>
+  <div class="panel hide" id="p3">
+    <h2>Part 3: Quick Check</h2>
+    <p>Which valves are open when the yellow spark flashes?</p>
+    <button class="qbtn" onclick="quiz(1)">A) Only Intake is open</button>
+    <button class="qbtn" onclick="quiz(2)">B) Both valves are closed</button>
+    <button class="qbtn" onclick="quiz(3)">C) Both valves are open</button>
+    <p id="qOut"></p>
+  </div>
+  <button style="margin-top:10px;padding:6px 12px;" onclick="location.reload()">Reset</button>
+  <script>
+    var ctx = document.getElementById("c").getContext("2d");
+    var order = ["crank", "piston", "intake", "exhaust", "plug"];
+    var done = { crank: false, piston: false, intake: false, exhaust: false, plug: false };
+    var notes = {
+      crank: "<b>Crankshaft added!</b> Spins at the bottom to drive the chain.",
+      piston: "<b>Piston added!</b> Moves up and down to compress air and fuel.",
+      intake: "<b>Intake valve added!</b> Lets fresh fuel and air into the cylinder.",
+      exhaust: "<b>Exhaust valve added!</b> Pushes burnt smoke out the exhaust.",
+      plug: "<b>Spark plug added!</b> Engine ready! Scroll down to test RPM & CC."
+    };
+    var ang = 0, on = false;
+    function add(k) {
+      var need = order.find(function(x) { return !done[x]; });
+      if (k !== need) {
+        document.getElementById("msg").innerHTML = "<b style='color:#f87171'>Wrong order!</b> Tap <b>" + need.toUpperCase() + "</b> next.";
+        return;
+      }
+      done[k] = true;
+      document.getElementById("b-" + k).disabled = true;
+      document.getElementById("msg").innerHTML = notes[k];
+      if (order.every(function(x) { return done[x]; })) {
+        on = true;
+        document.getElementById("p2").classList.remove("hide");
+        document.getElementById("p3").classList.remove("hide");
+        ccMath();
+      }
+    }
+    function ccMath() {
+      var b = Number(document.getElementById("bS").value);
+      var s = Number(document.getElementById("sS").value);
+      var r = b / 2;
+      var cc = Math.round((Math.PI * r * r * s) / 1000);
+      document.getElementById("bT").textContent = b;
+      document.getElementById("sT").textContent = s;
+      document.getElementById("ccT").textContent = cc;
+      document.getElementById("bar1").style.width = Math.min(100, cc / 5) + "%";
+      var v = document.getElementById("verd");
+      if (cc >= 345 && cc <= 355) v.innerHTML = "<b style='color:#4ade80'>Nice!</b> " + cc + " cc matches a 350cc bike!";
+      else if (b > s) v.innerHTML = "<b>Short-Stroke (" + cc + " cc):</b> Wide piston revs faster.";
+      else if (s > b) v.innerHTML = "<b>Long-Stroke (" + cc + " cc):</b> Deep travel gives more torque.";
+      else v.innerHTML = "<b>Square Engine (" + cc + " cc):</b> Try reaching 350 cc!";
+    }
+    function quiz(n) {
+      var o = document.getElementById("qOut");
+      o.style.color = n === 2 ? "#4ade80" : "#f87171";
+      o.textContent = n === 2 ? "Correct! Both valves close to trap pressure." : "Wrong—watch the spark! Open valves leak pressure.";
+    }
+    function loop() {
+      ctx.clearRect(0, 0, 360, 360);
+      var cyc = (ang % (Math.PI * 4)) / Math.PI;
+      var pm = on ? (1 - Math.cos(ang)) * 28 : 0;
+      var im = (on && cyc < 1) ? 8 : 0;
+      var em = (on && cyc >= 3) ? 8 : 0;
+      if (on) document.getElementById("stT").textContent = ["1. Intake", "2. Compression", "3. Power", "4. Exhaust"][Math.floor(cyc)];
+      ctx.strokeStyle = "#475569"; ctx.lineWidth = 3;
+      for (var y = 105; y <= 195; y += 15) {
+        ctx.beginPath(); ctx.moveTo(92, y); ctx.lineTo(120, y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(240, y); ctx.lineTo(268, y); ctx.stroke();
+      }
+      ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(120, 215); ctx.lineTo(120, 95); ctx.quadraticCurveTo(180, 65, 240, 95); ctx.lineTo(240, 215); ctx.stroke();
+      ctx.strokeRect(95, 215, 170, 95);
+      if (on) {
+        ctx.fillStyle = cyc < 1 ? "rgba(56,189,248,0.25)" : cyc < 2 ? "rgba(250,204,21,0.25)" : cyc < 3 ? "rgba(249,115,22,0.45)" : "rgba(148,163,184,0.25)";
+        ctx.fillRect(122, 95, 116, 25 + pm);
+      }
+      if (done.crank) {
+        var px = 180 + Math.sin(ang) * 20, py = 262 - Math.cos(ang) * 20;
+        ctx.strokeStyle = "#64748b"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(95, 262); ctx.lineTo(265, 262); ctx.stroke();
+        ctx.fillStyle = "#94a3b8"; ctx.beginPath(); ctx.arc(180, 262, 26, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#38bdf8"; ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
+      }
+      if (done.piston) {
+        var y2 = 115 + pm, px = 180 + Math.sin(ang) * 20, py = 262 - Math.cos(ang) * 20;
+        ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(180, y2 + 22); ctx.lineTo(px, py); ctx.stroke();
+        ctx.fillStyle = "#e2e8f0"; ctx.fillRect(124, y2, 112, 36);
+        ctx.strokeStyle = "#334155"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(124, y2 + 8); ctx.lineTo(236, y2 + 8); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(124, y2 + 14); ctx.lineTo(236, y2 + 14); ctx.stroke();
+      }
+      if (done.intake) {
+        ctx.strokeStyle = "#22c55e"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(132 + im * 0.5, 62 + im); ctx.lineTo(152 + im * 0.5, 92 + im); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(142 + im * 0.5, 97 + im); ctx.lineTo(162 + im * 0.5, 87 + im); ctx.stroke();
+      }
+      if (done.exhaust) {
+        ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(228 - em * 0.5, 62 + em); ctx.lineTo(208 - em * 0.5, 92 + em); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(198 - em * 0.5, 87 + em); ctx.lineTo(218 - em * 0.5, 97 + em); ctx.stroke();
+      }
+      if (done.plug) {
+        ctx.fillStyle = "#facc15"; ctx.fillRect(175, 48, 10, 32);
+        ctx.fillStyle = "#f8fafc"; ctx.fillRect(177, 36, 6, 12);
+        if (on && cyc >= 1.92 && cyc <= 2.15) { ctx.fillStyle = "#fef08a"; ctx.beginPath(); ctx.arc(180, 86, 14, 0, Math.PI * 2); ctx.fill(); }
+      }
+      if (on) {
+        var rpm = Number(document.getElementById("rpmS").value);
+        document.getElementById("rpmT").textContent = rpm;
+        ang += (rpm / 600) * 0.08;
+      }
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
